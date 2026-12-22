@@ -41,6 +41,7 @@ function fromRow(r){return{
 }}
 
 function syncWays(arr){
+  if(!arr||!arr.length)return;
   var rows=arr.map(toRow);
   var ids=arr.map(function(w){return w.id});
   sb.from('waybills').upsert(rows,{onConflict:'legacy_id'}).then(function(res){
@@ -68,6 +69,7 @@ function loadWays(cb){
   sb.from('waybills').select('*').order('date',{ascending:false}).then(function(r){
     if(r.error){alert('读取失败：'+r.error.message);cb();return}
     _ways=(r.data||[]).map(fromRow);
+    S.ways=_ways.map(normWay);
     cb();
   });
 }
@@ -476,6 +478,12 @@ function boot(){
   renderFlow();
   renderMe();
   initKb();
+  loadWays(function(){
+    renderWay();
+    renderFlow();
+    renderStat();
+    renderMe();
+  });
 }
 /* ===== 票据上传 ===== */
 var curImgs=[],MAXIMG=3;
