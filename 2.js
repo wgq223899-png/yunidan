@@ -213,7 +213,7 @@ function saveEdit(){
   if(S.editId){
     for(i=0;i<S.ways.length;i++){if(String(S.ways[i].id)===String(S.editId)){old=S.ways[i];break}}
   }
-  if(old){o.paid=old.paid;o.date=old.date;}
+  if(old){o.paid=old.paid;o.date=old.date;o.received_amount=old.received_amount||0;o.status=old.status||'unpaid';}
   if(S.editId){
     for(i=0;i<S.ways.length;i++){if(String(S.ways[i].id)===String(S.editId)){S.ways[i]=o;break}}
   }else{
@@ -368,7 +368,16 @@ function delRec(id){
 
 function renderStat(){
   var wsum=0,paid=0,inc=0,exp=0,i;
-  for(i=0;i<S.ways.length;i++){wsum+=S.ways[i].fee;paid+=S.ways[i].paid;}
+  var carMap={};
+  for(i=0;i<S.ways.length;i++){
+    var w=S.ways[i];
+    wsum+=w.fee;paid+=w.paid;
+    var cn=(w.car||'').trim()||'未填车牌';
+    if(!carMap[cn])carMap[cn]={fee:0,paid:0,n:0};
+    carMap[cn].fee+=w.fee;
+    carMap[cn].paid+=w.paid;
+    carMap[cn].n++;
+  }
   for(i=0;i<S.recs.length;i++){
     if(S.recs[i].type==='收入')inc+=S.recs[i].amt;else exp+=S.recs[i].amt;
   }
@@ -376,6 +385,11 @@ function renderStat(){
   $('s-i').innerText=fmt(inc);
   $('s-e').innerText=fmt(exp);
   var net=paid+inc-exp;
+  var carHtml='';
+  for(var cp in carMap){
+    var c=carMap[cp];
+    carHtml+='<div class="kv"><span>'+esc(cp)+'（'+c.n+'笔）</span><b>总额 '+fmt(c.fee)+' / 已收 '+fmt(c.paid)+'</b></div>';
+  }
   $('stat-detail').innerHTML=
     '<div class="kv"><span>运单笔数</span><b>'+S.ways.length+'</b></div>'
     +'<div class="kv"><span>运单总额</span><b>'+fmt(wsum)+'</b></div>'
@@ -383,7 +397,9 @@ function renderStat(){
     +'<div class="kv"><span>未收运费</span><b class="rd">'+fmt(wsum-paid)+'</b></div>'
     +'<div class="kv"><span>记账收入</span><b class="g">'+fmt(inc)+'</b></div>'
     +'<div class="kv"><span>记账支出</span><b class="rd">'+fmt(exp)+'</b></div>'
-    +'<div class="kv"><span>净额（已收+记账收入−支出）</span><b class="'+(net>=0?'g':'rd')+'">'+fmt(net)+'</b></div>';
+    +'<div class="kv"><span>净额（已收+记账收入−支出）</span><b class="'+(net>=0?'g':'rd')+'">'+fmt(net)+'</b></div>'
+    +'<div style="font-weight:600;margin:16px 0 6px">按车牌统计</div>'
+    +(carHtml||'<div class="empty" style="padding:8px 0">暂无车牌数据</div>');
 }
 
 function renderMe(){
@@ -551,20 +567,15 @@ window.renderWay=function(){
     var n=(S.ways[i].imgs||[]).length;
     if(!n)continue;
     var item=kids[i];
-    // 先移除旧的图标，防止重复添加
     var old=item.querySelector('.img-tag');
     if(old)old.remove();
-    // 精准找到金额元素，插入到金额后面
     var moneyEl=item.querySelector('.money, [class*="money"]');
     var tagHtml='<span class="img-tag" style="color:#28a745;font-size:12px;margin-left:6px;">📎'+n+'</span>';
     if(moneyEl){
       moneyEl.insertAdjacentHTML('afterend', tagHtml);
     }else{
-      // 备用方案：直接追加到卡片底部
       item.insertAdjacentHTML('beforeend', tagHtml);
     }
   }
 };
-// 保存后强制刷新一次列表显示
 setTimeout(renderWay, 500);
-
