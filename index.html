@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>货运记账</title>
+<link rel="stylesheet" href="1.css">
+</head>
+<body>
+
+<div id="p-way" class="page on">
+  <div class="card">
+    <div class="tabs">
+      <div id="tab-way" class="on" onclick="switchWayTab('way')">运单</div>
+      <div id="tab-mem" onclick="switchWayTab('mem')">记忆</div>
+    </div>
+    <div id="way-form">
+      <button class="btn" onclick="openEdit('')">＋ 新增运单</button>
+    </div>
+    <div id="mem-box" style="display:none">
+      <div id="mem-list"></div>
+    </div>
+  </div>
+  <div class="card">
+    <div style="font-weight:600;margin-bottom:8px">最近运单</div>
+    <div id="way-list"></div>
+  </div>
+</div>
+
+<div id="p-acc" class="page">
+  <div class="tabs">
+    <div class="on" id="ac-inc" onclick="accTab('inc')">收入</div>
+    <div id="ac-exp" onclick="accTab('exp')">支出</div>
+  </div>
+  <div class="cats" id="cats"></div>
+  <div class="amt"><small>¥</small><span id="amt-show">0.00</span></div>
+  <div class="pad">
+    <div onclick="k('1')">1</div><div onclick="k('2')">2</div><div onclick="k('3')">3</div><div class="fn" onclick="k('C')">C</div>
+    <div onclick="k('4')">4</div><div onclick="k('5')">5</div><div onclick="k('6')">6</div><div class="fn" onclick="k('←')">←</div>
+    <div onclick="k('7')">7</div><div onclick="k('8')">8</div><div onclick="k('9')">9</div><div class="ok" onclick="saveAcc()">存</div>
+    <div onclick="k('.')">.</div><div onclick="k('0')">0</div><div onclick="k('00')">00</div><div class="fn" onclick="k('+')">+</div>
+  </div>
+  <div style="height:80px"></div>
+</div>
+
+<div id="p-flow" class="page">
+  <div class="card">
+    <div style="font-weight:600;margin-bottom:8px">流水</div>
+    <div id="flow-list"></div>
+  </div>
+</div>
+
+<div id="p-stat" class="page">
+  <div class="card">
+    <div class="sum">
+      <div><span>运单总额</span><b id="s-w">0</b></div>
+      <div><span>总收入</span><b class="g" id="s-i">0</b></div>
+      <div><span>总支出</span><b class="rd" id="s-e">0</b></div>
+    </div>
+    <div id="stat-detail" style="margin-top:12px"></div>
+  </div>
+</div>
+
+<div id="p-me" class="page">
+  <div class="card">
+    <div id="me-box"></div>
+    <button class="btn" onclick="exportData()">导出数据</button>
+    <button class="btn" onclick="document.getElementById('imp-file').click()">导入数据</button>
+    <input type="file" id="imp-file" accept=".json,application/json" style="display:none" onchange="importData(event)">
+    <button class="btn btn-clear" onclick="clearAll()">清空所有</button>
+  </div>
+</div>
+
+<div class="nav">
+  <div class="on" data-p="p-way" onclick="go('p-way')"><i>🏠</i>运单</div>
+  <div data-p="p-acc" onclick="go('p-acc')"><i>➕</i>记一笔</div>
+  <div data-p="p-flow" onclick="go('p-flow')"><i>📄</i>流水</div>
+  <div data-p="p-stat" onclick="go('p-stat')"><i>📊</i>统计</div>
+  <div data-p="p-me" onclick="go('p-me')"><i>👤</i>我的</div>
+</div>
+
+<div class="mask" id="edit-mask" onclick="closeEdit()"></div>
+<div class="modal" id="edit-modal">
+  <div class="mhd">
+    <h3 id="m-title">新增运单</h3>
+    <button class="delbtn" id="m-del" style="display:none" onclick="delWay()">删除</button>
+  </div>
+  <label>客户</label>
+  <input class="ipt" id="e-cust" placeholder="客户名">
+  <div class="tags" id="tag-cust"></div>
+
+  <label>货物</label>
+  <input class="ipt" id="e-goods" placeholder="货物名称">
+  <div class="tags" id="tag-goods"></div
+  
+  <label>出发地</label>
+  <input class="ipt" id="e-from" placeholder="出发地">
+  <div class="tags" id="tag-from"></div>
+
+  <label>目的地</label>
+  <input class="ipt" id="e-to" placeholder="目的地">
+  <div class="tags" id="tag-to"></div>
+
+  <label>司机</label>
+  <input class="ipt" id="e-driver" placeholder="司机姓名">
+  <div class="tags" id="tag-driver"></div>
+
+  <label>车辆</label>
+  <input class="ipt" id="e-car" placeholder="车牌号">
+  <div class="tags" id="tag-car"></div>
+
+  <div style="display:flex;gap:8px">
+    <div style="flex:1">
+      <label>吨位</label>
+      <input class="ipt" id="e-tons" type="number" inputmode="decimal" placeholder="吨" oninput="previewFee()">
+    </div>
+    <div style="flex:1">
+      <label>单价（元/吨）</label>
+      <input class="ipt" id="e-price" type="number" inputmode="decimal" placeholder="元/吨" oninput="previewFee()">
+    </div>
+  </div>
+
+  <div class="preview">总运费 <b id="e-fee">¥0.00</b></div>
+  <label>票据</label>
+  <div class="imgs" id="img-box"></div>
+  <input type="file" id="img-file" accept="image/*" multiple style="display:none" onchange="pickImgs(event)">
+
+  <button class="btn" style="margin-top:12px" onclick="saveEdit()">保存</button>
+  <div style="height:20px"></div>
+</div>
+
+<div class="kbhide" id="kbhide" onclick="hideKb()">收起 ⬇</div>
+
+<script src="2.js"></script>
+<script>boot();</script>
+</body>
+</html>
