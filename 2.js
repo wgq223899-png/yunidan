@@ -4,8 +4,8 @@ var SB_KEY='sb_publishable_kT8IrkwiBUW84YmxKuALjA_xAHhCV3G';
 var sb=supabase.createClient(SB_URL,SB_KEY);
 var _ways=[];
 
-function num(v){v=parseFloat(v);return isNaN(v)?0:v}
-function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function num(v){var n=parseFloat(v);return isNaN(n)?0:n}
+function today(){var d=new Date(),m=d.getMonth()+1,x=d.getDate();return d.getFullYear()+'-'+(m<10?'0':'')+m+'-'+(x<10?'0':'')+x}
 
 function toRow(w){return{
   legacy_id:w.id,
@@ -20,8 +20,7 @@ function toRow(w){return{
   fee:num(w.fee),
   paid:num(w.paid),
   total:num(w.fee),
-  date:w.date||today(),
-  images:(w.imgs&&w.imgs.length)?JSON.stringify(w.imgs):null
+  date:w.date||today()
 }}
 
 function fromRow(r){return{
@@ -36,19 +35,18 @@ function fromRow(r){return{
   price:num(r.price),
   fee:num(r.fee),
   paid:num(r.paid),
-  date:r.date||today(),
-  imgs:r.images?JSON.parse(r.images):[]
+  date:r.date||today()
 }}
 
 function syncWays(arr){
   if(!arr||!arr.length)return;
   var rows=arr.map(toRow);
-  var ids=arr.map(function(w){return w.id});
+  var ids=arr.map(function(w){return String(w.id)});
   sb.from('waybills').upsert(rows,{onConflict:'legacy_id'}).then(function(res){
     if(res.error){console.error('同步失败',res.error);return}
     sb.from('waybills').select('legacy_id').then(function(q){
       if(q.error||!q.data)return;
-      var del=q.data.filter(function(x){return x.legacy_id&&ids.indexOf(x.legacy_id)<0}).map(function(x){return x.legacy_id});
+      var del=q.data.filter(function(x){return x.legacy_id!=null&&ids.indexOf(String(x.legacy_id))<0}).map(function(x){return x.legacy_id});
       if(del.length)sb.from('waybills').delete().in('legacy_id',del);
     });
   });
@@ -56,21 +54,32 @@ function syncWays(arr){
 
 var DB={
   get:function(k,d){
-    if(k==='ways')return _ways;
     try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}
   },
   set:function(k,v){
-    if(k==='ways'){_ways=v;syncWays(v);return}
-    try{localStorage.setItem(k,JSON.stringify(v))}catch(e){alert('保存失败')}
+    try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}
+    if(k==='ways'){_ways=v;syncWays(v);}
   }
 };
 
 function loadWays(cb){
   sb.from('waybills').select('*').order('date',{ascending:false}).then(function(r){
-    if(r.error){alert('读取失败：'+r.error.message);cb();return}
-    _ways=(r.data||[]).map(fromRow);
-    S.ways=_ways.map(normWay);
-    cb();
+    if(r.error){
+      console.error('读取失败',r.error);
+      if(cb)cb(false);
+      return;
+    }
+    var rows=r.data||[];
+    if(rows.length>0){
+      var cloud=rows.map(fromRow).map(normWay);
+      _ways=cloud;
+      S.ways=cloud;
+      try{localStorage.setItem('ways',JSON.stringify(cloud))}catch(e){}
+    }
+    if(cb)cb(true);
+  }).catch(function(e){
+    console.error('请求异常',e);
+    if(cb)cb(false);
   });
 }
 
@@ -82,10 +91,8 @@ var INC=['运费','回扣','补贴','其他收入'];
 var EXP=['过路费','油费','维修','保险','保养','过桥费','违章罚款','事故','年检','停车','平台服务','装车费','卸车费','过磅费','货损','车贷','工资','设备','医药','其他'];
 
 function $(id){return document.getElementById(id)}
-function num(v){var n=parseFloat(v);return isNaN(n)?0:n}
 function fmt(n){n=num(n);return (Math.round(n*100)/100).toFixed(2)}
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
-function today(){var d=new Date(),m=d.getMonth()+1,x=d.getDate();return d.getFullYear()+'-'+(m<10?'0':'')+m+'-'+(x<10?'0':'')+x}
 
 function normMem(m){
   m=(m&&typeof m==='object')?m:{};
@@ -110,6 +117,7 @@ var S={
   mem:normMem(DB.get('mem',{})),
   accTab:'inc',cat:'运费',amt:'0',editId:''
 };
+_ways=S.ways;
 
 function go(p){
   var ps=document.querySelectorAll('.page');
@@ -209,13 +217,18 @@ function saveEdit(){
     vehicle_id:$('e-car').value||null,
     received_amount:0,
     status:'unpaid'
-    };
+  };
   o.fee=o.tons*o.price;
   var i,old=null;
   if(S.editId){
     for(i=0;i<S.ways.length;i++){if(String(S.ways[i].id)===String(S.editId)){old=S.ways[i];break}}
   }
-  if(old){o.paid=old.paid;o.date=old.date;o.received_amount=old.received_amount||0;o.status=old.status||'unpaid';}
+  if(old){
+    o.paid=old.paid;
+    o.date=old.date;
+    o.received_amount=old.received_amount||0;
+    o.status=old.status||'unpaid';
+  }
   if(S.editId){
     for(i=0;i<S.ways.length;i++){if(String(S.ways[i].id)===String(S.editId)){S.ways[i]=o;break}}
   }else{
@@ -255,6 +268,7 @@ function payWay(id){
 
 function renderWay(){
   var box=$('way-list');
+  if(!box)return;
   if(!S.ways.length){box.innerHTML='<div class="empty">暂无运单</div>';return}
   var h='';
   for(var i=0;i<S.ways.length;i++){
@@ -347,6 +361,7 @@ function renderFlow(){
   }
   all.sort(function(a,b){return a.date<b.date?1:(a.date>b.date?-1:0)});
   var box=$('flow-list');
+  if(!box)return;
   if(!all.length){box.innerHTML='<div class="empty">暂无流水</div>';return}
   var h='';
   for(var m=0;m<all.length;m++){
@@ -362,228 +377,4 @@ function renderFlow(){
 function delRec(id){
   if(!confirm('删除这条记账？'))return;
   var arr=[],i;
-  for(i=0;i<S.recs.length;i++){if(String(S.recs[i].id)!==String(id))arr.push(S.recs[i])}
-  S.recs=arr;
-  DB.set('recs',S.recs);
-  renderFlow();
-}
-
-function renderStat(){
-  var wsum=0,paid=0,inc=0,exp=0,i;
-  var carMap={};
-  for(i=0;i<S.ways.length;i++){
-    var w=S.ways[i];
-    wsum+=w.fee;paid+=w.paid;
-    var cn=(w.car||'').trim()||'未填车牌';
-    if(!carMap[cn])carMap[cn]={fee:0,paid:0,n:0};
-    carMap[cn].fee+=w.fee;
-    carMap[cn].paid+=w.paid;
-    carMap[cn].n++;
-  }
-  for(i=0;i<S.recs.length;i++){
-    if(S.recs[i].type==='收入')inc+=S.recs[i].amt;else exp+=S.recs[i].amt;
-  }
-  $('s-w').innerText=fmt(wsum);
-  $('s-i').innerText=fmt(inc);
-  $('s-e').innerText=fmt(exp);
-  var net=paid+inc-exp;
-  var carHtml='';
-  for(var cp in carMap){
-    var c=carMap[cp];
-    carHtml+='<div class="kv"><span>'+esc(cp)+'（'+c.n+'笔）</span><b>总额 '+fmt(c.fee)+' / 已收 '+fmt(c.paid)+'</b></div>';
-  }
-  $('stat-detail').innerHTML=
-    '<div class="kv"><span>运单笔数</span><b>'+S.ways.length+'</b></div>'
-    +'<div class="kv"><span>运单总额</span><b>'+fmt(wsum)+'</b></div>'
-    +'<div class="kv"><span>已收运费</span><b class="g">'+fmt(paid)+'</b></div>'
-    +'<div class="kv"><span>未收运费</span><b class="rd">'+fmt(wsum-paid)+'</b></div>'
-    +'<div class="kv"><span>记账收入</span><b class="g">'+fmt(inc)+'</b></div>'
-    +'<div class="kv"><span>记账支出</span><b class="rd">'+fmt(exp)+'</b></div>'
-    +'<div class="kv"><span>净额（已收+记账收入−支出）</span><b class="'+(net>=0?'g':'rd')+'">'+fmt(net)+'</b></div>'
-    +'<div style="font-weight:600;margin:16px 0 6px">按车牌统计</div>'
-    +(carHtml||'<div class="empty" style="padding:8px 0">暂无车牌数据</div>');
-}
-
-function renderMe(){
-  var n=0,i;
-  for(i=0;i<MEMF.length;i++)n+=(S.mem[MEMF[i]]||[]).length;
-  $('me-box').innerHTML=
-    '<div class="kv"><span>运单数</span><b>'+S.ways.length+'</b></div>'
-    +'<div class="kv"><span>记账数</span><b>'+S.recs.length+'</b></div>'
-    +'<div class="kv"><span>记忆条数</span><b>'+n+'</b></div>';
-}
-
-function exportData(){
-  var d={ways:S.ways,recs:S.recs,mem:S.mem};
-  var b=new Blob([JSON.stringify(d,null,2)],{type:'application/json'});
-  var a=document.createElement('a');
-  a.href=URL.createObjectURL(b);
-  a.download='货运数据_'+today()+'.json';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-}
-
-function importData(e){
-  var f=e.target.files&&e.target.files[0];
-  if(!f)return;
-  var rd=new FileReader();
-  rd.onload=function(){
-    try{
-      var d=JSON.parse(rd.result);
-      if(!d||typeof d!=='object')throw new Error('bad');
-      if(!confirm('导入会覆盖现有数据，确定？'))return;
-      S.ways=(d.ways||[]).map(normWay);
-      S.recs=d.recs||[];
-      S.mem=normMem(d.mem||{});
-      DB.set('ways',S.ways);DB.set('recs',S.recs);DB.set('mem',S.mem);
-      renderWay();renderMe();
-      alert('导入成功');
-    }catch(err){alert('文件格式不对')}
-  };
-  rd.readAsText(f);
-  e.target.value='';
-}
-
-function clearAll(){
-  if(!confirm('确定清空所有数据？不可恢复'))return;
-  localStorage.removeItem('ways');
-  localStorage.removeItem('recs');
-  localStorage.removeItem('mem');
-  location.reload();
-}
-
-function initKb(){
-  document.body.addEventListener('focusin',function(e){
-    if(e.target.tagName==='INPUT'){
-      setTimeout(function(){
-        e.target.scrollIntoView({behavior:'smooth',block:'center'});
-        var kh=$('kbhide');if(kh)kh.classList.add('on');
-      },300);
-    }
-  });
-  document.body.addEventListener('focusout',function(){
-    setTimeout(function(){var kh=$('kbhide');if(kh)kh.classList.remove('on')},200);
-  });
-}
-
-function hideKb(){
-  if(document.activeElement)document.activeElement.blur();
-  var kh=$('kbhide');if(kh)kh.classList.remove('on');
-}
-
-function boot(){
-  renderWay();
-  renderCats();
-  renderFlow();
-  renderMe();
-  initKb();
-  loadWays(function(){
-    renderWay();
-    renderFlow();
-    renderStat();
-    renderMe();
-  });
-}
-/* ===== 票据上传 ===== */
-var curImgs=[],MAXIMG=3;
-
-function renderImgs(){
-  var box=$('img-box');if(!box)return;
-  var h='';
-  for(var i=0;i<curImgs.length;i++){
-    h+='<div style="position:relative"><img src="'+curImgs[i]+'" onclick="viewImg('+i+')">'
-      +'<span onclick="delImg('+i+')" style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;line-height:19px;text-align:center;border-radius:50%;background:var(--red);color:#fff;font-size:13px">×</span></div>';
-  }
-  if(curImgs.length<MAXIMG)h+='<div class="imgadd" onclick="pickImgClick()">＋</div>';
-  box.innerHTML=h;
-}
-function pickImgClick(){var f=$('img-file');if(f)f.click()}
-function delImg(i){curImgs.splice(i,1);renderImgs()}
-function viewImg(i){
-  var u=curImgs[i];if(!u)return;
-  var d=document.createElement('div');
-  d.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.9);z-index:999;display:flex;align-items:center;justify-content:center';
-  d.innerHTML='<img src="'+u+'" style="max-width:96%;max-height:92%">';
-  d.onclick=function(){document.body.removeChild(d)};
-  document.body.appendChild(d);
-}
-
-function pickImgs(e){
-  var fs=e.target.files;
-  if(!fs||!fs.length)return;
-  var room=MAXIMG-curImgs.length;
-  if(room<=0){alert('最多'+MAXIMG+'张');e.target.value='';return}
-  var list=[],i;
-  for(i=0;i<fs.length&&list.length<room;i++)list.push(fs[i]);
-  e.target.value='';
-  var idx=0;
-  (function next(){
-    if(idx>=list.length){renderImgs();return}
-    shrink(list[idx++],function(u){if(u)curImgs.push(u);next()});
-  })();
-}
-
-function shrink(file,cb){
-  var rd=new FileReader();
-  rd.onload=function(){
-    var img=new Image();
-    img.onload=function(){
-      try{
-        var mw=760,w=img.width,h=img.height;
-        if(w>mw){h=Math.round(h*mw/w);w=mw}
-        var c=document.createElement('canvas');
-        c.width=w;c.height=h;
-        c.getContext('2d').drawImage(img,0,0,w,h);
-        cb(c.toDataURL('image/jpeg',0.62));
-      }catch(err){cb(null)}
-    };
-    img.onerror=function(){cb(null)};
-    img.src=rd.result;
-  };
-  rd.onerror=function(){cb(null)};
-  rd.readAsDataURL(file);
-}
-var _openEdit=window.openEdit;
-window.openEdit=function(id){
-  _openEdit(id);
-  var w=null,i;
-  if(id){for(i=0;i<S.ways.length;i++){if(String(S.ways[i].id)===String(id)){w=S.ways[i];break}}}
-  curImgs=(w&&Array.isArray(w.imgs))?w.imgs.slice():[];
-  renderImgs();
-};
-
-var _saveEdit=window.saveEdit;
-window.saveEdit=function(){
-  var cust=$('e-cust').value.trim();
-  if(!cust){alert('请填客户');return}
-  var editing=!!S.editId,tid=S.editId,before=S.ways.length;
-  _saveEdit();
-  var w=null,i;
-  if(editing){
-    for(i=0;i<S.ways.length;i++){if(String(S.ways[i].id)===String(tid)){w=S.ways[i];break}}
-  }else if(S.ways.length>before){w=S.ways[0]}
-  if(w){w.imgs=curImgs.slice();DB.set('ways',S.ways);renderWay();}
-};
-
-var _renderWay=window.renderWay;
-window.renderWay=function(){
-  _renderWay();
-  var box=$('way-list');if(!box)return;
-  var kids=box.children;
-  for(var i=0;i<S.ways.length&&i<kids.length;i++){
-    var n=(S.ways[i].imgs||[]).length;
-    if(!n)continue;
-    var item=kids[i];
-    var old=item.querySelector('.img-tag');
-    if(old)old.remove();
-    var moneyEl=item.querySelector('.money, [class*="money"]');
-    var tagHtml='<span class="img-tag" style="color:#28a745;font-size:12px;margin-left:6px;">📎'+n+'</span>';
-    if(moneyEl){
-      moneyEl.insertAdjacentHTML('afterend', tagHtml);
-    }else{
-      item.insertAdjacentHTML('beforeend', tagHtml);
-    }
-  }
-};
-setTimeout(renderWay, 500);
+  for(i=0;i<S.recs.length;i++){if(String(S.recs[i].id)!==
