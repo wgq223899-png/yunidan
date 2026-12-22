@@ -202,8 +202,12 @@ function saveEdit(){
     tons:num($('e-tons').value),
     price:num($('e-price').value),
     date:today(),
-    paid:0
-  };
+    paid:0,
+    driver_name:$('e-driver').value.trim(),
+    vehicle_id:$('e-car').value||null,
+    received_amount:0,
+    status:'unpaid'
+    };
   o.fee=o.tons*o.price;
   var i,old=null;
   if(S.editId){
