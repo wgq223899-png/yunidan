@@ -134,14 +134,16 @@
 loadWays(function(){S.ways=_ways.map(normWay);boot();});
 </script>
 <!-- 登录遮罩 -->
-<div id="loginMask" style="position:fixed;inset:0;background:#fff;z-index:99999;display:none;flex-direction:column;justify-content:center;align-items:center;padding:32px;">
-  <div style="font-size:20px;font-weight:600;margin-bottom:24px;">货运记账 · 登录</div>
+<div id="loginMask" style="position:fixed;inset:0;background:#fff;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+  <div style="font-size:20px;font-weight:600;margin-bottom:24px;">货运记账 · <span id="authTitle">登录</span></div>
   <input id="loginEmail" type="email" placeholder="邮箱" autocomplete="username" style="width:100%;max-width:320px;padding:14px;border:1px solid #ddd;border-radius:10px;margin-bottom:12px;font-size:16px;">
   <input id="loginPwd" type="password" placeholder="密码" autocomplete="current-password" style="width:100%;max-width:320px;padding:14px;border:1px solid #ddd;border-radius:10px;margin-bottom:12px;font-size:16px;">
+  <input id="loginInvite" type="text" placeholder="邀请码" style="display:none;width:100%;max-width:320px;padding:14px;border:1px solid #ddd;border-radius:10px;margin-bottom:12px;font-size:16px;">
   <button id="loginBtn" style="width:100%;max-width:320px;padding:14px;background:#1677ff;color:#fff;border:none;border-radius:10px;font-size:16px;">登录</button>
-  <button id="logoutBtn" style="width:100%;max-width:320px;padding:12px;margin-top:10px;background:#f2f2f2;color:#666;border:none;border-radius:10px;font-size:15px;display:none;">退出登录</button>
+  <button id="switchBtn" style="width:100%;max-width:320px;padding:12px;margin-top:10px;background:#f2f2f2;color:#666;border:none;border-radius:10px;font-size:15px;">没有账号？去注册</button>
   <div id="loginMsg" style="color:#e4393c;margin-top:12px;font-size:14px;text-align:center;"></div>
 </div>
+
 <script src="2.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -152,34 +154,65 @@ loadWays(function(){S.ways=_ways.map(normWay);boot();});
   var mask = document.getElementById('loginMask');
   var msg = document.getElementById('loginMsg');
   var btn = document.getElementById('loginBtn');
-  var out = document.getElementById('logoutBtn');
-
-  mask.style.display = 'flex';
+  var sw = document.getElementById('switchBtn');
+  var inv = document.getElementById('loginInvite');
+  var title = document.getElementById('authTitle');
+  var mode = 'login';
 
   ac.auth.getSession().then(function(r){
-    if (r.data.session) {
-      mask.style.display = 'none';
-      out.style.display = 'block';
-    }
+    if (r.data.session) mask.style.display = 'none';
   });
+
+  function setMode(m){
+    mode = m;
+    msg.textContent = '';
+    if (m === 'login'){
+      title.textContent = '登录';
+      inv.style.display = 'none';
+      btn.textContent = '登录';
+      sw.textContent = '没有账号？去注册';
+    } else {
+      title.textContent = '注册';
+      inv.style.display = 'block';
+      btn.textContent = '注册';
+      sw.textContent = '已有账号？去登录';
+    }
+  }
+
+  sw.onclick = function(){ setMode(mode === 'login' ? 'signup' : 'login'); };
 
   btn.onclick = async function(){
     var email = document.getElementById('loginEmail').value.trim();
     var pwd = document.getElementById('loginPwd').value;
-    if (!email || !pwd) { msg.textContent = '邮箱和密码都要填'; return; }
+    var code = inv.value.trim();
+    if (!email || !pwd){ msg.textContent = '邮箱和密码都要填'; return; }
     msg.textContent = '';
-    btn.disabled = true; btn.textContent = '登录中…';
-    var r = await ac.auth.signInWithPassword({ email: email, password: pwd });
-    btn.disabled = false; btn.textContent = '登录';
-    if (r.error) { msg.textContent = r.error.message; return; }
-    location.reload();
-  };
-
-  out.onclick = async function(){
-    await ac.auth.signOut();
-    location.reload();
+    btn.disabled = true;
+    btn.textContent = mode === 'login' ? '登录中…' : '注册中…';
+    try {
+      if (mode === 'signup'){
+        if (!code){ msg.textContent = '请填邀请码'; return; }
+        var c = await ac.rpc('check_invite_code', { p_code: code });
+        if (c.error){ msg.textContent = c.error.message; return; }
+        if (!c.data){ msg.textContent = '邀请码无效或已用完'; return; }
+        var s = await ac.auth.signUp({ email: email, password: pwd });
+        if (s.error){ msg.textContent = s.error.message; return; }
+        await ac.rpc('use_invite_code', { p_code: code });
+        msg.style.color = '#52c41a';
+        msg.textContent = '注册成功，正在进入…';
+        setTimeout(function(){ location.reload(); }, 900);
+        return;
+      }
+      var r = await ac.auth.signInWithPassword({ email: email, password: pwd });
+      if (r.error){ msg.textContent = r.error.message; return; }
+      location.reload();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = mode === 'login' ? '登录' : '注册';
+    }
   };
 })();
+</script>
 </script>
 
 </body>
