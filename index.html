@@ -130,9 +130,57 @@
 
 <div class="kbhide" id="kbhide" onclick="hideKb()">收起 ⬇</div>
 
-<script src="2.js"></script>
 <script>
 loadWays(function(){S.ways=_ways.map(normWay);boot();});
 </script>
+<!-- 登录遮罩 -->
+<div id="loginMask" style="position:fixed;inset:0;background:#fff;z-index:99999;display:none;flex-direction:column;justify-content:center;align-items:center;padding:32px;">
+  <div style="font-size:20px;font-weight:600;margin-bottom:24px;">货运记账 · 登录</div>
+  <input id="loginEmail" type="email" placeholder="邮箱" autocomplete="username" style="width:100%;max-width:320px;padding:14px;border:1px solid #ddd;border-radius:10px;margin-bottom:12px;font-size:16px;">
+  <input id="loginPwd" type="password" placeholder="密码" autocomplete="current-password" style="width:100%;max-width:320px;padding:14px;border:1px solid #ddd;border-radius:10px;margin-bottom:12px;font-size:16px;">
+  <button id="loginBtn" style="width:100%;max-width:320px;padding:14px;background:#1677ff;color:#fff;border:none;border-radius:10px;font-size:16px;">登录</button>
+  <button id="logoutBtn" style="width:100%;max-width:320px;padding:12px;margin-top:10px;background:#f2f2f2;color:#666;border:none;border-radius:10px;font-size:15px;display:none;">退出登录</button>
+  <div id="loginMsg" style="color:#e4393c;margin-top:12px;font-size:14px;text-align:center;"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(function(){
+  var URL = 'https://ptfhzijjooruotvycpgw.supabase.co';
+  var KEY = 'sb_publishable_kT8IrkwiBUW84YmxKuALjA_xAHhCV3G';
+  var ac = supabase.createClient(URL, KEY);
+  var mask = document.getElementById('loginMask');
+  var msg = document.getElementById('loginMsg');
+  var btn = document.getElementById('loginBtn');
+  var out = document.getElementById('logoutBtn');
+
+  mask.style.display = 'flex';
+
+  ac.auth.getSession().then(function(r){
+    if (r.data.session) {
+      mask.style.display = 'none';
+      out.style.display = 'block';
+    }
+  });
+
+  btn.onclick = async function(){
+    var email = document.getElementById('loginEmail').value.trim();
+    var pwd = document.getElementById('loginPwd').value;
+    if (!email || !pwd) { msg.textContent = '邮箱和密码都要填'; return; }
+    msg.textContent = '';
+    btn.disabled = true; btn.textContent = '登录中…';
+    var r = await ac.auth.signInWithPassword({ email: email, password: pwd });
+    btn.disabled = false; btn.textContent = '登录';
+    if (r.error) { msg.textContent = r.error.message; return; }
+    location.reload();
+  };
+
+  out.onclick = async function(){
+    await ac.auth.signOut();
+    location.reload();
+  };
+})();
+</script>
+
 </body>
 </html>
