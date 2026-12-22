@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
 <title>货运记账</title>
 <link rel="stylesheet" href="1.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 </head>
 <body>
 
@@ -121,9 +123,6 @@
   </div>
 
   <div class="preview">总运费 <b id="e-fee">¥0.00</b></div>
-  <label>票据</label>
-  <div class="imgs" id="img-box"></div>
-  <input type="file" id="img-file" accept="image/*" multiple style="display:none" onchange="pickImgs(event)">
 
   <button class="btn" style="margin-top:12px" onclick="saveEdit()">保存</button>
   <div style="height:20px"></div>
@@ -132,6 +131,8 @@
 <div class="kbhide" id="kbhide" onclick="hideKb()">收起 ⬇</div>
 
 <script src="2.js"></script>
-<script>boot();</script>
+<script>
+loadWays(function(){S.ways=_ways.map(normWay);boot();});
+</script>
 </body>
 </html>

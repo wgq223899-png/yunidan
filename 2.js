@@ -1,7 +1,77 @@
+/* ===== 云同步 Supabase ===== */
+var SB_URL='https://ptfhzijjooruotvycpgw.supabase.co';
+var SB_KEY='sb_publishable_kT8IrkwiBUW84YmxKuALjA_xAHhCV3G';
+var sb=supabase.createClient(SB_URL,SB_KEY);
+var _ways=[];
+
+function num(v){v=parseFloat(v);return isNaN(v)?0:v}
+function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+
+function toRow(w){return{
+  legacy_id:w.id,
+  cust:w.cust||'',
+  cargo:w.goods||'',
+  origin:w.from||'',
+  destination:w.to||'',
+  driver:w.driver||'',
+  plate:w.car||'',
+  weight:num(w.tons),
+  price:num(w.price),
+  fee:num(w.fee),
+  paid:num(w.paid),
+  total:num(w.fee),
+  date:w.date||today(),
+  images:(w.imgs&&w.imgs.length)?JSON.stringify(w.imgs):null
+}}
+
+function fromRow(r){return{
+  id:r.legacy_id||r.id,
+  cust:r.cust||'',
+  goods:r.cargo||'',
+  from:r.origin||'',
+  to:r.destination||'',
+  driver:r.driver||'',
+  car:r.plate||'',
+  tons:num(r.weight),
+  price:num(r.price),
+  fee:num(r.fee),
+  paid:num(r.paid),
+  date:r.date||today(),
+  imgs:r.images?JSON.parse(r.images):[]
+}}
+
+function syncWays(arr){
+  var rows=arr.map(toRow);
+  var ids=arr.map(function(w){return w.id});
+  sb.from('waybills').upsert(rows,{onConflict:'legacy_id'}).then(function(res){
+    if(res.error){console.error('同步失败',res.error);return}
+    sb.from('waybills').select('legacy_id').then(function(q){
+      if(q.error||!q.data)return;
+      var del=q.data.filter(function(x){return x.legacy_id&&ids.indexOf(x.legacy_id)<0}).map(function(x){return x.legacy_id});
+      if(del.length)sb.from('waybills').delete().in('legacy_id',del);
+    });
+  });
+}
+
 var DB={
-  get:function(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
-  set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){alert('保存失败')}}
+  get:function(k,d){
+    if(k==='ways')return _ways;
+    try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}
+  },
+  set:function(k,v){
+    if(k==='ways'){_ways=v;syncWays(v);return}
+    try{localStorage.setItem(k,JSON.stringify(v))}catch(e){alert('保存失败')}
+  }
 };
+
+function loadWays(cb){
+  sb.from('waybills').select('*').order('date',{ascending:false}).then(function(r){
+    if(r.error){alert('读取失败：'+r.error.message);cb();return}
+    _ways=(r.data||[]).map(fromRow);
+    cb();
+  });
+}
+
 var MEMF=['cust','goods','from','to','driver','car'];
 var MEMN={cust:'客户',goods:'货物',from:'出发地',to:'目的地',driver:'司机',car:'车辆'};
 var TAGMAP={cust:'tag-cust',goods:'tag-goods',from:'tag-from',to:'tag-to',driver:'tag-driver',car:'tag-car'};
